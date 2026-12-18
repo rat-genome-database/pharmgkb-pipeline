@@ -4,10 +4,12 @@ import edu.mcw.rgd.dao.impl.GeneDAO;
 import edu.mcw.rgd.dao.impl.XdbIdDAO;
 import edu.mcw.rgd.datamodel.Gene;
 import edu.mcw.rgd.datamodel.XdbId;
+import edu.mcw.rgd.process.Utils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 
 /**
@@ -54,25 +56,36 @@ public class Dao {
     public List<Gene> getActiveGenes( int speciesTypeKey ) throws Exception {
         return geneDAO.getActiveGenes(speciesTypeKey);
     }
+
     /**
-     * return external ids for given xdb key and rgd-id
-     * @param xdbKey - external database key (like 3 for NCBIGene)
-     * @param rgdId - rgd-id
-     * @return list of external ids
+     * get all PharmGKB ids in RGD, regardless of source pipeline
+     * @return list of XdbId objects
      * @throws Exception when unexpected error in spring framework occurs
      */
-    public List<XdbId> getXdbIdsByRgdId(int xdbKey, int rgdId) throws Exception {
-        return xdbIdDAO.getXdbIdsByRgdId(xdbKey, rgdId);
+    public List<XdbId> getPharmGkbIds() throws Exception {
+        String sql = "SELECT a.* FROM rgd_acc_xdb a WHERE a.xdb_key=?";
+        return xdbIdDAO.executeXdbIdQuery(sql, XdbId.XDB_KEY_PHARMGKB);
     }
 
     /**
-     * update properties of this row by ACC_XDB_KEY
-     * @param xdbId object with data to be updated
-     * @return 1 if row have been changed, or 0 if left unchanged
-     * @throws Exception when something went wrong in spring framework
+     * set MODIFICATION_DATE to the given date for rows with given ACC_XDB_KEYs;
+     * the date is passed by the caller, so it is in sync with the cutoff date used for stale id deletion
+     * @param accXdbKeys list of ACC_XDB_KEYs
+     * @param modDate modification date to be set
+     * @return number of updated rows
+     * @throws Exception when unexpected error in spring framework occurs
      */
-    public int updateByKey(XdbId xdbId) throws Exception {
-        return xdbIdDAO.updateByKey(xdbId);
+    public int updateModificationDate(List<Integer> accXdbKeys, Date modDate) throws Exception {
+
+        // IN-phrase is limited to 1000 elements per statement
+        int rowsAffected = 0;
+        for( int i=0; i<accXdbKeys.size(); i+=1000 ) {
+            List<Integer> chunk = accXdbKeys.subList(i, Math.min(i+1000, accXdbKeys.size()));
+            String sql = "UPDATE rgd_acc_xdb SET modification_date=? WHERE acc_xdb_key IN (%s)"
+                    .formatted(Utils.buildInPhrase(chunk));
+            rowsAffected += xdbIdDAO.update(sql, modDate);
+        }
+        return rowsAffected;
     }
 
     /**

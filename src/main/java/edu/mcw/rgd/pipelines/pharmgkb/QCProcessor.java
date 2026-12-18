@@ -10,7 +10,11 @@ import edu.mcw.rgd.process.CounterPool;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * @author mtutaj
@@ -22,7 +26,32 @@ public class QCProcessor {
     private CounterPool counters;
     private boolean useDataCache = false;
 
+    // PharmGKB ids in RGD, keyed by rgd id; loaded once, read-only during (multithreaded) QC
+    private Map<Integer, List<XdbId>> pharmGkbIdsByRgdId = Collections.emptyMap();
+
     private static final Logger log = LogManager.getLogger("incoming");
+
+    // ObjectMapper is thread-safe: build it once, not for every record
+    private static final ObjectMapper JSON = JsonMapper.builder()
+            .changeDefaultPropertyInclusion(v -> v.withValueInclusion(JsonInclude.Include.NON_EMPTY))
+            .enable(SerializationFeature.INDENT_OUTPUT)
+            .build();
+
+    /**
+     * load all PharmGKB ids in RGD with one query, so QC does not have to query them for every incoming record
+     * @return count of loaded PharmGKB ids
+     * @throws Exception when unexpected error in spring framework occurs
+     */
+    public int loadPharmGkbIdsInRgd() throws Exception {
+
+        Map<Integer, List<XdbId>> map = new HashMap<>();
+        List<XdbId> xdbIds = dao.getPharmGkbIds();
+        for( XdbId id: xdbIds ) {
+            map.computeIfAbsent(id.getRgdId(), k -> new ArrayList<>()).add(id);
+        }
+        pharmGkbIdsByRgdId = map;
+        return xdbIds.size();
+    }
 
     public void process(PharmGKBRecord rec, CounterPool counters) throws Exception {
 
@@ -37,11 +66,7 @@ public class QCProcessor {
         // generate JSON record for this gene and write it and its QC flags into a file
         log.debug("\n"+formatAsJson(rec));
 
-        if( rec.getXdbIdForUpdate()!=null ) {
-            XdbId xdbId = rec.getXdbIdForUpdate();
-            xdbId.setModificationDate(new java.util.Date());
-            getDao().updateByKey(xdbId);
-        }
+        // modification dates of PharmGKB ids already in RGD are refreshed in one batch, after QC of all records
 
         if( rec.getXdbIdForInsert()!=null ) {
 
@@ -53,13 +78,7 @@ public class QCProcessor {
     }
 
     public String formatAsJson(PharmGKBRecord rec) throws Exception {
-
-        ObjectMapper json = JsonMapper.builder()
-                .changeDefaultPropertyInclusion(v -> v.withValueInclusion(JsonInclude.Include.NON_EMPTY))
-                .enable(SerializationFeature.INDENT_OUTPUT)
-                .build();
-
-        return json.writeValueAsString(rec);
+        return JSON.writeValueAsString(rec);
     }
 
     private void runMatcher(PharmGKBRecord rec) throws Exception {
@@ -115,7 +134,7 @@ public class QCProcessor {
         if( this.useDataCache ) {
             pharmGkbIdsInRgd = QCDataCache.getInstance().getPharmGKBId(rec.getMatchingRgdId());
         } else {
-            pharmGkbIdsInRgd = dao.getXdbIdsByRgdId(XdbId.XDB_KEY_PHARMGKB, rec.getMatchingRgdId());
+            pharmGkbIdsInRgd = pharmGkbIdsByRgdId.getOrDefault(rec.getMatchingRgdId(), Collections.emptyList());
         }
 
         XdbId incomingPharmGkb = new XdbId();

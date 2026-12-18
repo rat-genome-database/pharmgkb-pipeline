@@ -1,3 +1,6 @@
+Dec 18, 2026
+  faster QC: PharmGKB ids preloaded with one query, modification dates refreshed in one batch, blank ids not looked up
+
 Nov 16, 2026
   run.sh: stderr captured in run.log; summary email reports FAILED when the pipeline fails; updated dependencies
 

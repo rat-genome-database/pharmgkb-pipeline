@@ -6,9 +6,6 @@ APPDIR=/home/rgddata/pipelines/$APPNAME
 SERVER=`hostname -s | tr '[a-z]' '[A-Z]'`
 
 EMAIL_LIST=mtutaj@mcw.edu
-if [ "$SERVER" = "REED" ]; then
-  EMAIL_LIST="rgd.devops@mcw.edu jrsmith@mcw.edu"
-fi
 
 # pipefail: exit status of the pipe is the java exit status, not tee's
 set -o pipefail
