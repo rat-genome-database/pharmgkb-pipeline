@@ -83,20 +83,19 @@ public class PreProcessor {
                 continue; // there must be at least 11 columns present
             }
 
+            // blank ids become null, so no database lookups are made for them;
             // add 'HGNC:' prefix if it is not there
-            String hgncId = words[2];
-            if( hgncId != null ) {
-                if( !hgncId.startsWith("HGNC:") ) {
-                    hgncId = "HGNC:" + hgncId;
-                }
+            String hgncId = blankToNull(words[2]);
+            if( hgncId != null && !hgncId.startsWith("HGNC:") ) {
+                hgncId = "HGNC:" + hgncId;
             }
 
             // parse the data
             PharmGKBRecord rec = new PharmGKBRecord();
             rec.setPharmGkbAccId(words[0]);
-            rec.setGeneId(words[1]);
+            rec.setGeneId(blankToNull(words[1]));
             rec.setHgncId(hgncId);
-            rec.setEnsemblId(words[3]);
+            rec.setEnsemblId(blankToNull(words[3]));
             rec.setGeneName(words[4]);
             rec.setGeneSymbol(words[5]);
             rec.setAltGeneNames(words[6]);
@@ -112,6 +111,10 @@ public class PreProcessor {
         reader.close();
 
         return result;
+    }
+
+    static String blankToNull(String s) {
+        return s==null || s.isBlank() ? null : s.trim();
     }
 
     /**

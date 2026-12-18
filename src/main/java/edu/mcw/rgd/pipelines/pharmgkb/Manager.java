@@ -1,5 +1,6 @@
 package edu.mcw.rgd.pipelines.pharmgkb;
 
+import edu.mcw.rgd.datamodel.XdbId;
 import edu.mcw.rgd.process.CounterPool;
 import edu.mcw.rgd.process.MemoryMonitor;
 import edu.mcw.rgd.process.Utils;
@@ -15,6 +16,7 @@ import java.text.SimpleDateFormat;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Stream;
 
 /**
@@ -79,6 +81,8 @@ public class Manager {
 
         qcProcessor.setUseDataCache(isCacheQCData());
         qcProcessor.setDao(dao);
+        int pharmGkbIdsInRgd = qcProcessor.loadPharmGkbIdsInRgd();
+        log.info("   PharmGKB ids in RGD:  "+Utils.formatThousands(pharmGkbIdsInRgd));
 
         // load number of xdb ids loaded so far by PharmGKB pipeline
         int oldXdbIdCount = dao.getCountOfXdbIdsModifiedBefore(getPipelineName(), now);
@@ -104,6 +108,15 @@ public class Manager {
                 throw new RuntimeException(e);
             }
         });
+
+        // refresh modification dates of PharmGKB ids already in RGD, in one batch
+        List<Integer> accXdbKeys = incomingRecords.stream()
+                .map(PharmGKBRecord::getXdbIdForUpdate)
+                .filter(Objects::nonNull)
+                .map(XdbId::getKey)
+                .distinct()
+                .toList();
+        dao.updateModificationDate(accXdbKeys, new Date());
 
         deleteObsoleteXdbIds(now, oldXdbIdCount, counters);
 
